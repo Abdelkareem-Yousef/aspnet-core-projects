@@ -1,0 +1,40 @@
+@model MatchPreviewViewModel
+@{
+    ViewData["Title"] = $"Your match: {Model.Job.Title}";
+}
+
+<div class="row justify-content-center">
+    <div class="col-xl-9">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+            <div>
+                <div class="text-faint small">Match preview — nothing has been sent yet</div>
+                <h1 class="h4 mb-0">@Model.Job.Title</h1>
+            </div>
+            <a class="btn btn-ghost btn-sm" asp-action="Details" asp-route-id="@Model.Job.Id"><i class="bi bi-arrow-left"></i> Back to the job</a>
+        </div>
+
+        <div class="panel mb-4">
+            <div class="panel-body p-4">
+                <partial name="_MatchReport" model="Model.Report" />
+            </div>
+        </div>
+
+        @if (Model.Report.MissingRequiredSkills.Any())
+        {
+            <div class="panel mb-4">
+                <div class="panel-body">
+                    <div class="fw-800 mb-1"><i class="bi bi-lightbulb"></i> Tip</div>
+                    <p class="text-soft mb-0">
+                        If you do have experience with @string.Join(", ", Model.Report.MissingRequiredSkills), make sure it's written in your CV
+                        (for example in a Skills section) and upload it again. Only skills found in the CV text count toward the score.
+                    </p>
+                </div>
+            </div>
+        }
+
+        <div class="d-flex justify-content-end gap-2">
+            <a class="btn btn-outline-ink" asp-controller="Candidate" asp-action="Index">Manage my CVs</a>
+            <a class="btn btn-seal" asp-action="Details" asp-route-id="@Model.Job.Id">Continue to apply</a>
+        </div>
+    </div>
+</div>

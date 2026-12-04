@@ -1,0 +1,110 @@
+@model MatchReportDto
+@*
+    The explanatory match report (FR-MATCH-06): score stamp, per-criterion bars, matched / missing skills.
+    Pass ViewData["Compact"] = true to hide the disclaimer.
+*@
+@{
+    var score = Model.Score;
+    var tier = score is null ? "" : score >= 80 ? "tier-high" : score >= 60 ? "tier-mid" : "tier-low";
+}
+
+<div class="row g-4 align-items-center">
+    <div class="col-md-4 text-center">
+        <div class="score-stamp @tier" style="--pct:@(score ?? 0)">
+            <div class="stamp-inner">
+                <div class="stamp-num">@(score?.ToString() ?? "—")</div>
+                <div class="stamp-lbl">@Model.MatchLevel</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-8">
+        @foreach (var c in Model.Breakdown)
+        {
+            <div class="crit-row">
+                <div class="crit-label">@c.Name</div>
+                @if (c.IsApplicable)
+                {
+                    <div class="crit-bar" title="Weight @c.Weight, effective @c.EffectiveWeight.ToString("0.#")%">
+                        <span style="width:@((int)Math.Round(c.PartialScore * 100))%"></span>
+                    </div>
+                    <div class="crit-val">@c.PointContribution.ToString("0.#") pts</div>
+                }
+                else
+                {
+                    <div class="text-faint small">Not required by this job</div>
+                    <div class="crit-val text-faint">—</div>
+                }
+            </div>
+        }
+        @if (Model.IsUndetermined)
+        {
+            <p class="text-faint small mb-0">This job sets no skills, experience or education requirements, so no score can be calculated.</p>
+        }
+    </div>
+</div>
+
+<hr class="my-4" />
+
+<div class="row g-4">
+    <div class="col-md-6">
+        <div class="fw-800 mb-2">Required skills</div>
+        <div class="chip-row">
+            @foreach (var s in Model.MatchedRequiredSkills)
+            {
+                <span class="skill-chip skill-chip--matched"><i class="bi bi-check-lg"></i>@s</span>
+            }
+            @foreach (var s in Model.MissingRequiredSkills)
+            {
+                <span class="skill-chip skill-chip--missing"><i class="bi bi-x-lg"></i>@s</span>
+            }
+            @if (!Model.MatchedRequiredSkills.Any() && !Model.MissingRequiredSkills.Any())
+            {
+                <span class="text-faint small">None set</span>
+            }
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="fw-800 mb-2">Preferred skills</div>
+        <div class="chip-row">
+            @foreach (var s in Model.MatchedPreferredSkills)
+            {
+                <span class="skill-chip skill-chip--matched"><i class="bi bi-check-lg"></i>@s</span>
+            }
+            @foreach (var s in Model.MissingPreferredSkills)
+            {
+                <span class="skill-chip skill-chip--missing"><i class="bi bi-x-lg"></i>@s</span>
+            }
+            @if (!Model.MatchedPreferredSkills.Any() && !Model.MissingPreferredSkills.Any())
+            {
+                <span class="text-faint small">None set</span>
+            }
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="fw-800 mb-1">Experience</div>
+        @if (Model.ExperienceGapYears > 0)
+        {
+            <div class="text-soft"><i class="bi bi-exclamation-circle text-warning"></i> @Model.ExperienceGapYears.ToString("0.#") year(s) short of the minimum</div>
+        }
+        else
+        {
+            <div class="text-soft"><i class="bi bi-check-circle text-success"></i> Meets the minimum</div>
+        }
+    </div>
+    <div class="col-md-6">
+        <div class="fw-800 mb-1">Education</div>
+        @if (Model.EducationRequirementMet)
+        {
+            <div class="text-soft"><i class="bi bi-check-circle text-success"></i> Meets the requirement</div>
+        }
+        else
+        {
+            <div class="text-soft"><i class="bi bi-exclamation-circle text-warning"></i> Below the required level</div>
+        }
+    </div>
+</div>
+
+@if (ViewData["Compact"] as bool? != true)
+{
+    <p class="text-faint small mt-4 mb-0"><i class="bi bi-info-circle"></i> @Model.Disclaimer</p>
+}

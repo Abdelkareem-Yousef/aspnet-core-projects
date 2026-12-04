@@ -1,0 +1,195 @@
+﻿/* Dashboard-specific helpers using the shared MediCare theme variables */
+.dd-kpi-card {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.dd-kpi-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+.dd-patient-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 12px;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    transition: background .15s, border-color .15s;
+}
+
+    .dd-patient-item:hover {
+        background: var(--mr-card-2);
+    }
+
+    .dd-patient-item.is-active {
+        background: var(--mr-accent-soft);
+        border-color: var(--mr-accent);
+        color: var(--mr-accent);
+        font-weight: 600;
+    }
+
+.dd-detail-box {
+    background: var(--mr-card-2);
+    border: 1px solid var(--mr-border);
+    border-radius: 12px;
+    padding: 12px 14px;
+    height: 100%;
+}
+
+.dd-shift-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: var(--mr-card-2);
+    border: 1px solid var(--mr-border);
+}
+
+.da-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.da-search-box {
+    position: relative;
+    min-width: 230px;
+}
+
+    .da-search-box i {
+        position: absolute;
+        left: 0.85rem;
+        top: 50%;
+        transform: translateY(-50%);
+        color: var(--mr-muted, #94a3b8);
+        pointer-events: none;
+    }
+
+.da-search-input {
+    padding-left: 2.25rem;
+    border-radius: 999px;
+}
+
+.da-tabs {
+    display: inline-flex;
+    gap: 0.25rem;
+    padding: 0.2rem;
+    border-radius: 0.65rem;
+    background: rgba(15, 23, 42, 0.55);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.da-tab-btn {
+    border: 0;
+    background: transparent;
+    color: var(--mr-muted, #94a3b8);
+    padding: 0.35rem 0.8rem;
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    text-decoration: none;
+}
+
+    .da-tab-btn.is-active {
+        background: var(--mr-accent, #0ea5e9);
+        color: #fff;
+    }
+
+.da-type-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+.da-type-clinic {
+    background: rgba(20, 184, 166, 0.14);
+    color: #2dd4bf;
+}
+
+.da-type-video {
+    background: rgba(139, 92, 246, 0.16);
+    color: #c4b5fd;
+}
+
+.dp-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.dp-search-box {
+    position: relative;
+    min-width: 240px;
+}
+
+    .dp-search-box i {
+        position: absolute;
+        left: 0.85rem;
+        top: 50%;
+        transform: translateY(-50%);
+        color: var(--mr-muted, #94a3b8);
+        pointer-events: none;
+    }
+
+.dp-search-input {
+    padding-left: 2.25rem;
+    border-radius: 999px;
+}
+
+.dp-status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    display: inline-block;
+    margin-right: 0.4rem;
+}
+
+.dp-row-link {
+    color: inherit;
+    text-decoration: none;
+}
+
+    .dp-row-link:hover {
+        text-decoration: underline;
+    }
+
+
+.ds-week-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.ds-shift-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.35rem 0.75rem;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 500;
+    background: rgba(20, 184, 166, 0.14);
+    color: #2dd4bf;
+    border: 1px solid rgba(45, 212, 191, 0.25);
+}
+
+.ds-day-off {
+    color: var(--mr-muted, #94a3b8);
+    font-size: 0.875rem;
+}

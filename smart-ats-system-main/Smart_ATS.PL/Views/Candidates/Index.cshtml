@@ -1,0 +1,235 @@
+@model CandidateDashboardViewModel
+@{
+    ViewData["Title"] = "My dashboard";
+    var maxMb = Model.MaxCvSizeBytes / (1024 * 1024);
+    var active = Model.Applications.Count(a => a.Status != ApplicationStage.Rejected && a.Status != ApplicationStage.Withdrawn && a.Status != ApplicationStage.Accepted);
+    var interviews = Model.Applications.Count(a => a.Status == ApplicationStage.InterviewInvited);
+}
+
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
+    <div>
+        <h1 class="h4 mb-1">My dashboard</h1>
+        <div class="text-faint small">Your CVs, your applications and jobs you can apply to.</div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+        <div class="stat-card"><div class="stat-icon"><i class="bi bi-file-earmark-person"></i></div><div><div class="stat-num">@Model.Cvs.Count</div><div class="stat-lbl">CVs uploaded</div></div></div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card"><div class="stat-icon" style="background:var(--info-light);color:var(--info);"><i class="bi bi-send"></i></div><div><div class="stat-num">@Model.Applications.Count</div><div class="stat-lbl">Applications</div></div></div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card"><div class="stat-icon" style="background:var(--amber-light);color:var(--amber);"><i class="bi bi-hourglass-split"></i></div><div><div class="stat-num">@active</div><div class="stat-lbl">In progress</div></div></div>
+    </div>
+    <div class="col-6 col-lg-3">
+        <div class="stat-card"><div class="stat-icon"><i class="bi bi-calendar-check"></i></div><div><div class="stat-num">@interviews</div><div class="stat-lbl">Interview invitations</div></div></div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- ================= CVs ================= -->
+    <div class="col-lg-5">
+        <div class="panel h-100">
+            <div class="panel-head"><h2>My CVs</h2></div>
+            <div class="panel-body">
+                <form asp-action="UploadCv" method="post" enctype="multipart/form-data" id="cvUploadForm">
+                    <label class="dropzone d-block mb-0" for="cvFile">
+                        <i class="bi bi-cloud-arrow-up"></i>
+                        <div class="fw-800 mt-2">Upload a CV</div>
+                        <div class="text-faint small">PDF or DOCX, up to @maxMb MB</div>
+                        <input type="file" id="cvFile" name="file" accept=".pdf,.docx" class="d-none" required />
+                    </label>
+                    <div class="file-pill d-none" id="cvPill">
+                        <span class="text-truncate" id="cvPillName"></span>
+                        <button type="submit" class="btn btn-seal btn-sm"><i class="bi bi-upload"></i> Upload</button>
+                    </div>
+                </form>
+
+                @if (Model.Cvs.Count == 0)
+                {
+                    <div class="empty-state mt-4"><i class="bi bi-file-earmark"></i> Upload a CV to start applying.</div>
+                }
+
+                @foreach (var cv in Model.Cvs)
+                {
+                    <div class="border rounded p-3 mt-3">
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                            <div class="text-truncate">
+                                <div class="fw-800 text-truncate">
+                                    <i class="bi @(cv.ContentType.Contains("pdf") ? "bi-file-earmark-pdf" : "bi-file-earmark-word")"></i>
+                                    @cv.OriginalFileName
+                                </div>
+                                <div class="text-faint small">
+                                    Uploaded @cv.UploadedAt.ToLocalTime().ToString("d MMM yyyy") ·
+                                    @cv.ParsedYears.ToString("0.#") yrs experience · @cv.ParsedEducationLevel.ToDisplay()
+                                </div>
+                            </div>
+                            @if (cv.IsDefault)
+                            {
+                                <span class="badge bg-success">Default</span>
+                            }
+                        </div>
+
+                        <div class="chip-row mt-2">
+                            @foreach (var s in cv.DetectedSkills)
+                            {
+                                <span class="skill-chip skill-chip--matched">@s</span>
+                            }
+                            @foreach (var s in cv.DeclaredSkills)
+                            {
+                                var skillId = Model.SkillOptions.FirstOrDefault(o => o.Name == s)?.Id;
+                                <span class="skill-chip skill-chip--declared" title="Added by you — not counted in match scores">
+                                    @s
+                                    @if (skillId.HasValue)
+                                    {
+                                        <form asp-action="RemoveDeclaredSkill" method="post" class="d-inline">
+                                            <input type="hidden" name="cvId" value="@cv.Id" />
+                                            <input type="hidden" name="skillId" value="@skillId" />
+                                            <button type="submit" class="btn btn-link p-0 ms-1 text-reset" aria-label="Remove @s"><i class="bi bi-x"></i></button>
+                                        </form>
+                                    }
+                                </span>
+                            }
+                            @if (!cv.DetectedSkills.Any() && !cv.DeclaredSkills.Any())
+                            {
+                                <span class="text-faint small">No skills found in this CV.</span>
+                            }
+                        </div>
+
+                        <form asp-action="AddDeclaredSkill" method="post" class="d-flex gap-2 mt-2">
+                            <input type="hidden" name="cvId" value="@cv.Id" />
+                            <select name="skillId" class="form-select form-select-sm" required aria-label="Add a skill">
+                                <option value="">Add a skill we missed…</option>
+                                @foreach (var group in Model.SkillOptions.GroupBy(o => o.Category).OrderBy(g => g.Key))
+                                {
+                                    <optgroup label="@group.Key">
+                                        @foreach (var o in group.Where(o => !cv.DetectedSkills.Contains(o.Name) && !cv.DeclaredSkills.Contains(o.Name)))
+                                        {
+                                            <option value="@o.Id">@o.Name</option>
+                                        }
+                                    </optgroup>
+                                }
+                            </select>
+                            <button type="submit" class="btn btn-outline-ink btn-sm text-nowrap"><i class="bi bi-plus"></i> Add</button>
+                        </form>
+
+                        <div class="d-flex gap-2 mt-3 flex-wrap">
+                            <a class="btn btn-ghost btn-sm" asp-action="DownloadCv" asp-route-id="@cv.Id"><i class="bi bi-download"></i> Download</a>
+                            @if (!cv.IsDefault)
+                            {
+                                <form asp-action="SetDefaultCv" method="post">
+                                    <input type="hidden" name="id" value="@cv.Id" />
+                                    <button type="submit" class="btn btn-ghost btn-sm"><i class="bi bi-star"></i> Make default</button>
+                                </form>
+                            }
+                            <form asp-action="DeleteCv" method="post" data-confirm="Delete “@cv.OriginalFileName”? Applications you already sent keep their own copy.">
+                                <input type="hidden" name="id" value="@cv.Id" />
+                                <button type="submit" class="btn btn-danger-soft btn-sm"><i class="bi bi-trash"></i> Delete</button>
+                            </form>
+                        </div>
+                    </div>
+                }
+
+                @if (Model.Cvs.Count > 0)
+                {
+                    <p class="text-faint small mt-3 mb-0">
+                        <span class="skill-chip skill-chip--matched">Green</span> skills were found in your CV and count toward match scores.
+                        <span class="skill-chip skill-chip--declared">Grey</span> skills were added by you; recruiters see them, but they don't change your score.
+                    </p>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= Applications ================= -->
+    <div class="col-lg-7">
+        <div class="panel mb-4">
+            <div class="panel-head"><h2>My applications</h2></div>
+            <div class="panel-body p-0">
+                @if (Model.Applications.Count == 0)
+                {
+                    <div class="empty-state py-4"><i class="bi bi-inbox"></i> You haven't applied to any jobs yet.</div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table-ledger mb-0">
+                            <thead>
+                                <tr><th>Job</th><th>Score</th><th>Stage</th><th>Applied</th><th></th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var a in Model.Applications)
+                                {
+                                    <tr>
+                                        <td class="fw-800">@a.JobTitle</td>
+                                        <td>@(a.MatchLevel == "Undetermined" ? "—" : a.MatchScore.ToString())</td>
+                                        <td><partial name="_StageBadge" model="a.Status" /></td>
+                                        <td class="text-faint small">@a.SubmittedAt.ToLocalTime().ToString("d MMM yyyy")</td>
+                                        <td><a class="btn btn-sm btn-outline-ink" asp-controller="Applications" asp-action="Details" asp-route-id="@a.Id">View</a></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head"><h2>Open jobs</h2></div>
+            <div class="panel-body">
+                @{
+                    var appliedJobIds = Model.Applications.Select(a => a.JobId).ToHashSet();
+                    var jobs = Model.OpenJobs.Take(8).ToList();
+                }
+                @if (jobs.Count == 0)
+                {
+                    <div class="empty-state"><i class="bi bi-briefcase"></i> No open jobs right now.</div>
+                }
+                <div class="d-flex flex-column gap-2">
+                    @foreach (var job in jobs)
+                    {
+                        <div class="job-card d-flex justify-content-between align-items-center gap-3 py-3">
+                            <div>
+                                <div class="job-title">@job.Title</div>
+                                <div class="job-meta"><span><i class="bi bi-geo-alt"></i>@job.Location</span><span><i class="bi bi-clock"></i>@job.EmploymentType.ToDisplay()</span></div>
+                            </div>
+                            @if (appliedJobIds.Contains(job.Id))
+                            {
+                                <span class="badge bg-secondary">Applied</span>
+                            }
+                            else
+                            {
+                                <a class="btn btn-sm btn-seal text-nowrap" asp-controller="Jobs" asp-action="Details" asp-route-id="@job.Id">View job</a>
+                            }
+                        </div>
+                    }
+                </div>
+                @if (Model.OpenJobs.Count > jobs.Count)
+                {
+                    <a class="btn btn-ghost btn-sm mt-3" asp-controller="Home" asp-action="Index">See all @Model.OpenJobs.Count jobs</a>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var input = document.getElementById("cvFile");
+            var pill = document.getElementById("cvPill");
+            var name = document.getElementById("cvPillName");
+            var zone = document.querySelector("#cvUploadForm .dropzone");
+            function show() {
+                if (input.files.length) { name.textContent = input.files[0].name; pill.classList.remove("d-none"); }
+            }
+            input.addEventListener("change", show);
+            ["dragenter", "dragover"].forEach(function (ev) { zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.add("dragover"); }); });
+            ["dragleave", "drop"].forEach(function (ev) { zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.remove("dragover"); }); });
+            zone.addEventListener("drop", function (e) { if (e.dataTransfer.files.length) { input.files = e.dataTransfer.files; show(); } });
+        })();
+    </script>
+}

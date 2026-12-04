@@ -1,0 +1,9 @@
+# Build output and IDE files
+bin/
+obj/
+.vs/
+*.user
+*.suo
+# Uploaded files at runtime
+**/App_Data/medical-files/
+**/App_Data/cvs/

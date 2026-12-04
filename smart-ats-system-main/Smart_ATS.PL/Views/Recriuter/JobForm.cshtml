@@ -1,0 +1,231 @@
+@model JobEditDto
+@{
+    var isNew = Model.Id == 0;
+    ViewData["Title"] = isNew ? "New job" : $"Edit: {Model.Title}";
+    var skills = (ViewBag.Skills as IReadOnlyList<SkillDto>) ?? Array.Empty<SkillDto>();
+    var groups = skills.GroupBy(s => s.Category).OrderBy(g => g.Key).ToList();
+    var total = Model.WeightRequired + Model.WeightPreferred + Model.WeightExperience + Model.WeightEducation;
+    var backJobId = isNew ? "" : Model.Id.ToString();
+
+    var skillPickers = new List<(string Field, string Label, List<int> Selected, string Hint)>
+    {
+        ("RequiredSkillIds", "Required skills", Model.RequiredSkillIds, "Must-haves. These usually carry the most weight."),
+        ("PreferredSkillIds", "Preferred skills", Model.PreferredSkillIds, "Nice-to-haves. A skill can't be both required and preferred.")
+    };
+    var weightFields = new List<(string Field, string Label, int Value)>
+    {
+        ("WeightRequired", "Required skills", Model.WeightRequired),
+        ("WeightPreferred", "Preferred skills", Model.WeightPreferred),
+        ("WeightExperience", "Experience", Model.WeightExperience),
+        ("WeightEducation", "Education", Model.WeightEducation)
+    };
+}
+
+<div class="row justify-content-center">
+    <div class="col-xl-9">
+        <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+            <div>
+                <h1 class="h4 mb-1">@(isNew ? "Post a new job" : "Edit job")</h1>
+                <div class="text-faint small">Candidates are scored against the skills, experience and education you set here.</div>
+            </div>
+            <a class="btn btn-ghost btn-sm" asp-action="Index" asp-route-jobId="@backJobId"><i class="bi bi-arrow-left"></i> Back</a>
+        </div>
+
+        @if (!isNew && Model.HasApplications)
+        {
+            <div class="alert alert-warning d-flex gap-2 align-items-start">
+                <i class="bi bi-exclamation-triangle mt-1"></i>
+                <div>This job already has applications. Changing weights, skills, experience or education creates a new weights version.
+                    Existing scores stay as they are until you recalculate them from each application.</div>
+            </div>
+        }
+
+        <form asp-action="@(isNew ? "CreateJob" : "EditJob")" asp-route-id="@backJobId" method="post" id="jobForm">
+            <div asp-validation-summary="All" class="alert alert-danger" role="alert"></div>
+            <input type="hidden" asp-for="Id" />
+            <input type="hidden" asp-for="HasApplications" />
+
+            <!-- ============ Basics ============ -->
+            <div class="panel mb-4">
+                <div class="panel-head"><h2>Job details</h2></div>
+                <div class="panel-body">
+                    <div class="mb-3">
+                        <label asp-for="Title" class="form-label"></label>
+                        <input asp-for="Title" class="form-control" placeholder="e.g. Junior .NET Developer" />
+                        <span asp-validation-for="Title" class="text-danger small"></span>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="Description" class="form-label"></label>
+                        <textarea asp-for="Description" class="form-control" rows="7" placeholder="Responsibilities, team, benefits…"></textarea>
+                        <span asp-validation-for="Description" class="text-danger small"></span>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label asp-for="Location" class="form-label"></label>
+                            <input asp-for="Location" class="form-control" placeholder="e.g. Cairo" />
+                            <span asp-validation-for="Location" class="text-danger small"></span>
+                        </div>
+                        <div class="col-md-4">
+                            <label asp-for="EmploymentType" class="form-label"></label>
+                            <select asp-for="EmploymentType" class="form-select">
+                                @foreach (var t in Enum.GetValues<EmploymentType>())
+                                {
+                                    <option value="@t" selected="@(t == Model.EmploymentType)">@t.ToDisplay()</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label asp-for="ClosingDate" class="form-label"></label>
+                            <input asp-for="ClosingDate" type="date" class="form-control" />
+                            <span asp-validation-for="ClosingDate" class="text-danger small"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============ Requirements ============ -->
+            <div class="panel mb-4">
+                <div class="panel-head"><h2>Requirements</h2></div>
+                <div class="panel-body">
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-6">
+                            <label asp-for="MinYearsExperience" class="form-label"></label>
+                            <input asp-for="MinYearsExperience" type="number" min="0" max="50" class="form-control" />
+                            <div class="hint">0 = experience isn't scored.</div>
+                            <span asp-validation-for="MinYearsExperience" class="text-danger small"></span>
+                        </div>
+                        <div class="col-md-6">
+                            <label asp-for="MinEducationLevel" class="form-label"></label>
+                            <select asp-for="MinEducationLevel" class="form-select">
+                                @foreach (var e in Enum.GetValues<EducationLevel>())
+                                {
+                                    <option value="@e" selected="@(e == Model.MinEducationLevel)">@e.ToDisplay()</option>
+                                }
+                            </select>
+                            <div class="hint">“Not specified” = education isn't scored.</div>
+                        </div>
+                    </div>
+
+                    <div class="row g-4">
+                        @foreach (var (field, label, selected, hint) in skillPickers)
+                        {
+                            <div class="col-md-6">
+                                <label class="form-label" for="@field">@label <span class="badge bg-secondary" data-count-for="@field">@selected.Count</span></label>
+                                <input type="search" class="form-control form-control-sm mb-2" placeholder="Filter skills…" data-filter-for="@field" aria-label="Filter @label" />
+                                <select multiple size="10" class="form-select" id="@field" name="@field" data-skill-select>
+                                    @foreach (var g in groups)
+                                    {
+                                        <optgroup label="@g.Key">
+                                            @foreach (var s in g.OrderBy(s => s.Name))
+                                            {
+                                                <option value="@s.Id" selected="@selected.Contains(s.Id)" data-search="@(s.Name.ToLowerInvariant()) @(string.Join(" ", s.Aliases).ToLowerInvariant())">@s.Name</option>
+                                            }
+                                        </optgroup>
+                                    }
+                                </select>
+                                <div class="hint">@hint Hold Ctrl (Cmd on Mac) to pick several.</div>
+                                <div class="chip-row mt-2" data-chips-for="@field"></div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============ Weights ============ -->
+            <div class="panel mb-4">
+                <div class="panel-head"><h2>Matching weights</h2></div>
+                <div class="panel-body">
+                    <p class="text-soft small">How much each criterion counts in the match score. The four weights must add up to 100.
+                        If a criterion isn't set for this job (no preferred skills, say), its weight is shared out among the others automatically.</p>
+
+                    @foreach (var (field, label, value) in weightFields)
+                    {
+                        <div class="weight-row">
+                            <label class="w-label" for="@field">@label</label>
+                            <input type="range" class="form-range" min="0" max="100" step="5" value="@value" data-weight-range="@field" aria-label="@label weight" />
+                            <input type="number" class="form-control form-control-sm" min="0" max="100" id="@field" name="@field" value="@value" data-weight />
+                        </div>
+                    }
+
+                    <div class="weight-total @(total == 100 ? "ok" : "bad")" id="weightTotal">
+                        <span>Total</span>
+                        <span><span id="weightSum">@total</span> / 100</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+                @if (isNew)
+                {
+                    <div class="form-check">
+                        <input asp-for="PublishNow" class="form-check-input" />
+                        <label asp-for="PublishNow" class="form-check-label">Publish now (otherwise it's saved as a draft)</label>
+                    </div>
+                }
+                else
+                {
+                    <input type="hidden" asp-for="PublishNow" />
+                    <span></span>
+                }
+                <div class="d-flex gap-2">
+                    <a class="btn btn-ghost" asp-action="Index" asp-route-jobId="@backJobId">Cancel</a>
+                    <button type="submit" class="btn btn-seal"><i class="bi bi-check2"></i> @(isNew ? "Save job" : "Save changes")</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            // ---- Weights: keep slider + number in sync, and show the running total ----
+            var numbers = Array.from(document.querySelectorAll("[data-weight]"));
+            function updateTotal() {
+                var sum = numbers.reduce(function (s, n) { return s + (parseInt(n.value, 10) || 0); }, 0);
+                document.getElementById("weightSum").textContent = sum;
+                var box = document.getElementById("weightTotal");
+                box.classList.toggle("ok", sum === 100);
+                box.classList.toggle("bad", sum !== 100);
+            }
+            document.querySelectorAll("[data-weight-range]").forEach(function (range) {
+                var number = document.getElementById(range.dataset.weightRange);
+                range.addEventListener("input", function () { number.value = range.value; updateTotal(); });
+                number.addEventListener("input", function () { range.value = number.value; updateTotal(); });
+            });
+
+            // ---- Skill pickers: filter box, selected chips, and no skill in both lists ----
+            var selects = Array.from(document.querySelectorAll("[data-skill-select]"));
+            function refresh() {
+                selects.forEach(function (sel) {
+                    var other = selects.find(function (s) { return s !== sel; });
+                    var takenByOther = new Set(Array.from(other.selectedOptions).map(function (o) { return o.value; }));
+                    Array.from(sel.options).forEach(function (o) { o.disabled = takenByOther.has(o.value); });
+
+                    var chosen = Array.from(sel.selectedOptions);
+                    document.querySelector('[data-count-for="' + sel.id + '"]').textContent = chosen.length;
+                    var chips = document.querySelector('[data-chips-for="' + sel.id + '"]');
+                    chips.innerHTML = "";
+                    chosen.forEach(function (o) {
+                        var chip = document.createElement("span");
+                        chip.className = "skill-chip skill-chip--matched";
+                        chip.textContent = o.textContent;
+                        chips.appendChild(chip);
+                    });
+                });
+            }
+            selects.forEach(function (sel) { sel.addEventListener("change", refresh); });
+            document.querySelectorAll("[data-filter-for]").forEach(function (box) {
+                var sel = document.getElementById(box.dataset.filterFor);
+                box.addEventListener("input", function () {
+                    var q = box.value.trim().toLowerCase();
+                    Array.from(sel.options).forEach(function (o) {
+                        o.hidden = !!q && o.dataset.search.indexOf(q) === -1 && !o.selected;
+                    });
+                });
+            });
+            refresh();
+        })();
+    </script>
+}

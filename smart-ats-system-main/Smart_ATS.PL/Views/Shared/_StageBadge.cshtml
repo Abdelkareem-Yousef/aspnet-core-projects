@@ -1,0 +1,16 @@
+@model ApplicationStage
+@{
+    var css = Model switch
+    {
+        ApplicationStage.Submitted => "bg-submitted",
+        ApplicationStage.UnderReview => "bg-review",
+        ApplicationStage.Shortlisted => "bg-shortlisted",
+        ApplicationStage.InterviewInvited => "bg-interview",
+        ApplicationStage.Interviewed => "bg-interview",
+        ApplicationStage.Accepted => "bg-accepted",
+        ApplicationStage.Rejected => "bg-rejected",
+        ApplicationStage.Withdrawn => "bg-withdrawn",
+        _ => "bg-submitted"
+    };
+}
+<span class="badge badge-stage @css">@Model.ToDisplay()</span>

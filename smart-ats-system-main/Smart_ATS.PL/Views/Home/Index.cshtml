@@ -1,0 +1,70 @@
+@model IReadOnlyList<JobListItemDto>
+@{
+    ViewData["Title"] = "Open jobs";
+    var search = ViewData["Search"] as string;
+}
+
+<section class="hero panel mb-4">
+    <div class="panel-body p-4 p-lg-5">
+        <h1 class="h2 mb-2">Find a job that fits your skills</h1>
+        <p class="text-soft mb-4">Upload your CV once, see exactly how well you match each job before you apply, and follow every application step by step.</p>
+
+        <form asp-controller="Home" asp-action="Index" method="get" class="d-flex gap-2 flex-wrap" role="search">
+            <input type="search" name="search" value="@search" class="form-control" style="max-width:420px"
+                   placeholder="Search by title, location or keyword…" aria-label="Search jobs" />
+            <button type="submit" class="btn btn-seal"><i class="bi bi-search"></i> Search</button>
+            @if (!string.IsNullOrWhiteSpace(search))
+            {
+                <a class="btn btn-ghost" asp-action="Index">Clear</a>
+            }
+        </form>
+
+        <div class="stat-inline mt-4">
+            <div><div class="num">@Model.Count</div><div class="lbl">@(string.IsNullOrWhiteSpace(search) ? "open jobs" : "matching jobs")</div></div>
+        </div>
+    </div>
+</section>
+
+<div class="section-title"><span class="bar"></span><h2>@(string.IsNullOrWhiteSpace(search) ? "Latest jobs" : $"Results for “{search}”")</h2></div>
+
+@if (Model.Count == 0)
+{
+    <div class="empty-state panel py-5">
+        <i class="bi bi-briefcase"></i>
+        <div class="mt-2">No open jobs @(string.IsNullOrWhiteSpace(search) ? "right now" : "match your search"). Check back soon.</div>
+    </div>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var job in Model)
+        {
+            <div class="col-md-6 col-xl-4">
+                <a class="job-card d-block text-reset text-decoration-none h-100" asp-controller="Jobs" asp-action="Details" asp-route-id="@job.Id">
+                    <div class="job-title mb-2">@job.Title</div>
+                    <div class="job-meta">
+                        <span><i class="bi bi-geo-alt"></i>@job.Location</span>
+                        <span><i class="bi bi-clock"></i>@job.EmploymentType.ToDisplay()</span>
+                        @if (job.ClosingDate != default)
+                        {
+                            <span><i class="bi bi-calendar-event"></i>Closes @job.ClosingDate.ToString("d MMM yyyy")</span>
+                        }
+                    </div>
+                </a>
+            </div>
+        }
+    </div>
+}
+
+@if (User.Identity?.IsAuthenticated != true)
+{
+    <div class="panel mt-5">
+        <div class="panel-body p-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div>
+                <div class="fw-800">Hiring?</div>
+                <div class="text-soft">Create a recruiter account to post jobs and see candidates ranked by match score.</div>
+            </div>
+            <a class="btn btn-outline-ink" asp-controller="Account" asp-action="Register">Create an account</a>
+        </div>
+    </div>
+}

@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/Documentations/">
+    <File Path="C:/Users/bdahk/Downloads/Smart ATS — Complete Project Architecture (4-Layer).md" />
+  </Folder>
+  <Project Path="Smart_ATS.BLL/Smart_ATS.BLL.csproj" Id="56d4df1a-1e45-4934-b914-9b9189349b32" />
+  <Project Path="Smart_ATS.Core/Smart_ATS.Core.csproj" Id="51139313-fffa-4321-ade7-46e9ebfeed7d" />
+  <Project Path="Smart_ATS.DAL/Smart_ATS.DAL.csproj" Id="c336e562-eae7-4608-97ae-69c61c7cd36b" />
+  <Project Path="Smart_ATS.PL/Smart_ATS.PL.csproj" />
+</Solution>

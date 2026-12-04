@@ -1,0 +1,315 @@
+@model ApplicationDetailsDto
+@{
+    ViewData["Title"] = $"Application: {Model.JobTitle}";
+    var isRecruiter = User.IsInRole("Recruiter");
+    var isCandidate = User.IsInRole("Candidate") && !isRecruiter;
+    var canManage = isRecruiter && Model.AllowedNextStages.Any();
+
+    // ---- Stepper: where is this application in the pipeline? ----
+    var pipeline = new[]
+    {
+        ApplicationStage.Submitted, ApplicationStage.UnderReview, ApplicationStage.Shortlisted,
+        ApplicationStage.InterviewInvited, ApplicationStage.Interviewed, ApplicationStage.Accepted
+    };
+    var ended = Model.Status == ApplicationStage.Rejected || Model.Status == ApplicationStage.Withdrawn;
+    var reached = ended
+        ? (Model.StatusHistory.FirstOrDefault(h => h.ToStatus == Model.Status)?.FromStatus ?? ApplicationStage.Submitted)
+        : Model.Status;
+    var reachedIndex = Array.IndexOf(pipeline, reached);
+
+    var canSchedule = isRecruiter && (Model.Status == ApplicationStage.Shortlisted || Model.Status == ApplicationStage.InterviewInvited);
+    var stageChoices = Model.AllowedNextStages.Where(s => s != ApplicationStage.Withdrawn).ToList();
+}
+
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
+    <div>
+        <div class="text-faint small">
+            <a asp-controller="Jobs" asp-action="Details" asp-route-id="@Model.JobId">@Model.JobTitle</a> · Application #@Model.Id
+        </div>
+        <h1 class="h4 mb-1">@(isCandidate ? "My application" : Model.CandidateName)</h1>
+        <div class="d-flex gap-2 align-items-center flex-wrap">
+            <partial name="_StageBadge" model="Model.Status" />
+            <span class="text-faint small">Submitted @Model.SubmittedAt.ToLocalTime().ToString("d MMM yyyy, HH:mm") · Updated @Model.UpdatedAt.ToLocalTime().ToString("d MMM yyyy")</span>
+        </div>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        @if (isRecruiter)
+        {
+            <a class="btn btn-ghost btn-sm" asp-controller="Recruiter" asp-action="Index" asp-route-jobId="@Model.JobId"><i class="bi bi-arrow-left"></i> Ranking</a>
+        }
+        else if (isCandidate)
+        {
+            <a class="btn btn-ghost btn-sm" asp-controller="Candidate" asp-action="Index"><i class="bi bi-arrow-left"></i> My dashboard</a>
+        }
+        <a class="btn btn-outline-ink btn-sm" asp-action="DownloadCv" asp-route-id="@Model.Id"><i class="bi bi-download"></i> Submitted CV</a>
+        @if (isCandidate && Model.AllowedNextStages.Contains(ApplicationStage.Withdrawn))
+        {
+            <form asp-action="Withdraw" method="post" data-confirm="Withdraw this application? This can't be undone.">
+                <input type="hidden" name="id" value="@Model.Id" />
+                <button type="submit" class="btn btn-danger-soft btn-sm"><i class="bi bi-x-circle"></i> Withdraw</button>
+            </form>
+        }
+    </div>
+</div>
+
+<!-- ============ Pipeline stepper ============ -->
+<div class="panel mb-4">
+    <div class="panel-body py-4">
+        <div class="stepper">
+            @for (var i = 0; i < pipeline.Length; i++)
+            {
+                var css = i < reachedIndex || (!ended && i == reachedIndex && Model.Status == ApplicationStage.Accepted) ? "done"
+                        : i == reachedIndex && !ended ? "current"
+                        : "";
+                <div class="step @css">
+                    <div class="dot">@if (css == "done") {<i class="bi bi-check"></i>} else {@(i + 1)}</div>
+                    <div class="lbl">@pipeline[i].ToDisplay()</div>
+                </div>
+            }
+            @if (ended)
+            {
+                <div class="step rejected">
+                    <div class="dot"><i class="bi bi-x"></i></div>
+                    <div class="lbl">@Model.Status.ToDisplay()</div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+
+        @if (Model.Interview is not null && !ended)
+        {
+            <div class="panel mb-4" style="border-color:var(--info)">
+                <div class="panel-body d-flex gap-3 align-items-start">
+                    <i class="bi bi-calendar-event fs-3" style="color:var(--info)"></i>
+                    <div>
+                        <div class="fw-800">Interview — @Model.Interview.ScheduledAt.ToString("dddd, d MMMM yyyy 'at' HH:mm")</div>
+                        @if (Model.Interview.Mode == InterviewMode.Remote)
+                        {
+                            <div class="text-soft">Online: <a href="@Model.Interview.LocationOrLink" target="_blank" rel="noopener">@Model.Interview.LocationOrLink</a></div>
+                        }
+                        else
+                        {
+                            <div class="text-soft">In person: @Model.Interview.LocationOrLink</div>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+
+        <!-- ============ Match report ============ -->
+        <div class="panel mb-4">
+            <div class="panel-head">
+                <h2>Match report</h2>
+                @if (Model.IsScoreOutdated)
+                {
+                    <span class="badge bg-warning text-dark" title="The job's weights or skills changed after this score was calculated"><i class="bi bi-clock-history"></i> Older weights (v@(Model.WeightsVersionUsed))</span>
+                }
+            </div>
+            <div class="panel-body p-4">
+                @if (Model.MatchReport is not null)
+                {
+                    <partial name="_MatchReport" model="Model.MatchReport" />
+                }
+                else
+                {
+                    <div class="empty-state"><i class="bi bi-question-circle"></i> No match report was saved for this application.</div>
+                }
+
+                @if (isRecruiter && Model.IsScoreOutdated)
+                {
+                    <form asp-action="Recompute" method="post" class="mt-4"
+                          data-confirm="Recalculate this score with the job's current weights and skills? The old score will be replaced.">
+                        <input type="hidden" name="id" value="@Model.Id" />
+                        <button type="submit" class="btn btn-outline-ink btn-sm"><i class="bi bi-arrow-repeat"></i> Recalculate score</button>
+                    </form>
+                }
+            </div>
+        </div>
+
+        <!-- ============ What was submitted ============ -->
+        @if (Model.CvSnapshot is not null)
+        {
+            <div class="panel mb-4">
+                <div class="panel-head"><h2>Submitted profile</h2></div>
+                <div class="panel-body">
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <div class="text-faint small">CV file</div>
+                            <div class="fw-800 text-truncate">@Model.CvSnapshot.OriginalFileName</div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="text-faint small">Experience</div>
+                            <div class="fw-800">
+                                @Model.CvSnapshot.YearsOfExperience.ToString("0.#") years
+                                @if (Model.YearsEdited) { <span class="badge bg-secondary ms-1" title="Corrected by the candidate">edited</span> }
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="text-faint small">Education</div>
+                            <div class="fw-800">
+                                @Model.CvSnapshot.EducationLevel.ToDisplay()
+                                @if (Model.EducationEdited) { <span class="badge bg-secondary ms-1" title="Corrected by the candidate">edited</span> }
+                            </div>
+                        </div>
+                    </div>
+                    <div class="text-faint small mb-1">Skills found in the CV</div>
+                    <div class="chip-row">
+                        @foreach (var s in Model.CvSnapshot.Skills)
+                        {
+                            <span class="skill-chip">@s</span>
+                        }
+                        @if (!Model.CvSnapshot.Skills.Any())
+                        {
+                            <span class="text-faint small">None</span>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+
+        <!-- ============ History ============ -->
+        <div class="panel">
+            <div class="panel-head"><h2>History</h2></div>
+            <div class="panel-body">
+                <div class="timeline">
+                    @foreach (var h in Model.StatusHistory)
+                    {
+                        <div class="timeline-item">
+                            <div class="t-date">@h.ChangedAt.ToLocalTime().ToString("d MMM yyyy, HH:mm")</div>
+                            <div class="t-title">
+                                @(h.FromStatus == h.ToStatus ? h.ToStatus.ToDisplay() : $"{h.FromStatus.ToDisplay()} → {h.ToStatus.ToDisplay()}")
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(h.Note))
+                            {
+                                <div class="t-note">@h.Note</div>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(h.RejectionReason))
+                            {
+                                <div class="t-note"><strong>Reason:</strong> @h.RejectionReason</div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        @if (!isCandidate)
+        {
+            <div class="panel mb-4">
+                <div class="panel-head"><h2>Candidate</h2></div>
+                <div class="panel-body">
+                    <div class="fw-800">@Model.CandidateName</div>
+                    <div><a href="mailto:@Model.CandidateEmail">@Model.CandidateEmail</a></div>
+                    @if (!string.IsNullOrWhiteSpace(Model.CandidatePhone))
+                    {
+                        <div class="text-soft">@Model.CandidatePhone</div>
+                    }
+                </div>
+            </div>
+        }
+
+        @if (canManage && stageChoices.Any())
+        {
+            <div class="panel mb-4">
+                <div class="panel-head"><h2>Move to next stage</h2></div>
+                <div class="panel-body">
+                    <form asp-action="ChangeStage" method="post" id="stageForm">
+                        <input type="hidden" name="ApplicationId" value="@Model.Id" />
+                        <label class="form-label" for="NewStage">New stage</label>
+                        <select class="form-select mb-3" id="NewStage" name="NewStage" required>
+                            @foreach (var s in stageChoices)
+                            {
+                                var needsInterview = s == ApplicationStage.InterviewInvited && Model.Interview is null;
+                                <option value="@s" disabled="@needsInterview">@s.ToDisplay()@(needsInterview ? " (schedule the interview below)" : "")</option>
+                            }
+                        </select>
+                        <div class="mb-3 d-none" id="reasonField">
+                            <label class="form-label" for="RejectionReason">Reason for rejection <span class="text-danger">*</span></label>
+                            <textarea class="form-control" id="RejectionReason" name="RejectionReason" rows="3" maxlength="1000"
+                                      placeholder="Kept internal — the candidate isn't shown this."></textarea>
+                        </div>
+                        <label class="form-label" for="Note">Note (optional)</label>
+                        <input class="form-control mb-3" id="Note" name="Note" maxlength="1000" />
+                        <button type="submit" class="btn btn-seal w-100">Update stage</button>
+                        <div class="hint mt-2">The candidate is notified of the new stage.</div>
+                    </form>
+                </div>
+            </div>
+        }
+
+        @if (canSchedule)
+        {
+            <div class="panel mb-4">
+                <div class="panel-head"><h2>@(Model.Interview is null ? "Schedule interview" : "Reschedule interview")</h2></div>
+                <div class="panel-body">
+                    <form asp-action="ScheduleInterview" method="post">
+                        <input type="hidden" name="ApplicationId" value="@Model.Id" />
+                        <label class="form-label" for="ScheduledAt">Date and time</label>
+                        <input class="form-control mb-3" type="datetime-local" id="ScheduledAt" name="ScheduledAt" required
+                               value="@(Model.Interview?.ScheduledAt.ToString("yyyy-MM-ddTHH:mm"))" />
+                        <label class="form-label" for="Mode">Format</label>
+                        <select class="form-select mb-3" id="Mode" name="Mode">
+                            <option value="@InterviewMode.InPerson" selected="@(Model.Interview?.Mode == InterviewMode.InPerson)">In person</option>
+                            <option value="@InterviewMode.Remote" selected="@(Model.Interview?.Mode == InterviewMode.Remote)">Online</option>
+                        </select>
+                        <label class="form-label" for="LocationOrLink">Address or meeting link</label>
+                        <input class="form-control mb-3" id="LocationOrLink" name="LocationOrLink" required maxlength="500"
+                               value="@Model.Interview?.LocationOrLink" placeholder="Office address, or https://…" />
+                        <button type="submit" class="btn btn-outline-ink w-100"><i class="bi bi-calendar-plus"></i> Save and notify candidate</button>
+                    </form>
+                </div>
+            </div>
+        }
+
+        @if (isRecruiter)
+        {
+            <div class="panel">
+                <div class="panel-head"><h2>Internal notes</h2></div>
+                <div class="panel-body">
+                    <form asp-action="AddNote" method="post" class="mb-3">
+                        <input type="hidden" name="id" value="@Model.Id" />
+                        <textarea class="form-control mb-2" name="note" rows="3" maxlength="2000" required placeholder="Only your team sees notes."></textarea>
+                        <button type="submit" class="btn btn-ghost btn-sm"><i class="bi bi-plus"></i> Add note</button>
+                    </form>
+                    @foreach (var n in Model.Notes)
+                    {
+                        <div class="border-top pt-2 mt-2">
+                            <div class="text-faint small">@n.CreatedAt.ToLocalTime().ToString("d MMM yyyy, HH:mm")</div>
+                            <div style="white-space:pre-line">@n.Text</div>
+                        </div>
+                    }
+                    @if (!Model.Notes.Any())
+                    {
+                        <div class="text-faint small">No notes yet.</div>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var stage = document.getElementById("NewStage");
+            if (!stage) return;
+            var field = document.getElementById("reasonField"), reason = document.getElementById("RejectionReason");
+            function sync() {
+                var rejecting = stage.value === "Rejected";
+                field.classList.toggle("d-none", !rejecting);
+                reason.required = rejecting;
+            }
+            stage.addEventListener("change", sync);
+            // Pick the first enabled option.
+            var first = Array.from(stage.options).find(function (o) { return !o.disabled; });
+            if (first) stage.value = first.value;
+            sync();
+        })();
+    </script>
+}

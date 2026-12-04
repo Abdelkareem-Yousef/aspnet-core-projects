@@ -1,0 +1,7 @@
+@{
+    ViewData["Portal"] = "doctor";
+    Layout = "_PortalLayout";
+}
+@RenderBody()
+@section Styles { @await RenderSectionAsync("Styles", required: false) }
+@section Scripts { @await RenderSectionAsync("Scripts", required: false) }

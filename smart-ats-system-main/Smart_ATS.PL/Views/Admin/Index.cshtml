@@ -1,0 +1,300 @@
+@model AdminDashboardViewModel
+@{
+    ViewData["Title"] = "Administration";
+    var s = Model.Stats;
+    var currentUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    var categories = Model.Skills.Select(k => k.Category).Distinct().OrderBy(c => c).ToList();
+}
+
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
+    <div>
+        <h1 class="h4 mb-1">Administration</h1>
+        <div class="text-faint small">Recruiter approvals, user accounts, the skills dictionary and the audit log.</div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-2"><div class="stat-card"><div class="stat-icon"><i class="bi bi-person"></i></div><div><div class="stat-num">@s.TotalCandidates</div><div class="stat-lbl">Candidates</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="stat-card"><div class="stat-icon"><i class="bi bi-person-badge"></i></div><div><div class="stat-num">@s.TotalRecruiters</div><div class="stat-lbl">Recruiters</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="stat-card"><div class="stat-icon" style="background:var(--amber-light);color:var(--amber);"><i class="bi bi-hourglass-split"></i></div><div><div class="stat-num">@s.PendingRecruiters</div><div class="stat-lbl">Awaiting approval</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="stat-card"><div class="stat-icon" style="background:var(--info-light);color:var(--info);"><i class="bi bi-briefcase"></i></div><div><div class="stat-num">@s.OpenJobs</div><div class="stat-lbl">Open jobs</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="stat-card"><div class="stat-icon"><i class="bi bi-send"></i></div><div><div class="stat-num">@s.TotalApplications</div><div class="stat-lbl">Applications</div></div></div></div>
+    <div class="col-6 col-lg-2"><div class="stat-card"><div class="stat-icon"><i class="bi bi-tags"></i></div><div><div class="stat-num">@s.ActiveSkills</div><div class="stat-lbl">Active skills</div></div></div></div>
+</div>
+
+<ul class="nav nav-tabs mb-0" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-requests" type="button" role="tab">
+            Recruiter requests @if (Model.PendingRecruiters.Any()) { <span class="badge bg-warning text-dark ms-1">@Model.PendingRecruiters.Count</span> }
+        </button>
+    </li>
+    <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-users" type="button" role="tab">Users</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-skills" type="button" role="tab">Skills dictionary</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-audit" type="button" role="tab">Audit log</button></li>
+</ul>
+
+<div class="tab-content panel" style="border-top-left-radius:0">
+
+    <!-- ============ Recruiter requests ============ -->
+    <div class="tab-pane fade show active" id="tab-requests" role="tabpanel">
+        @if (!Model.PendingRecruiters.Any())
+        {
+            <div class="empty-state py-5"><i class="bi bi-check2-all"></i> No recruiter accounts are waiting for approval.</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table-ledger mb-0">
+                    <thead><tr><th>Name</th><th>Company</th><th>Email</th><th>Requested</th><th class="text-end">Decision</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in Model.PendingRecruiters)
+                        {
+                            <tr>
+                                <td class="fw-800">@r.FullName</td>
+                                <td>@r.CompanyName</td>
+                                <td><a href="mailto:@r.Email">@r.Email</a></td>
+                                <td class="text-faint small">@r.CreatedAt.ToLocalTime().ToString("d MMM yyyy")</td>
+                                <td>
+                                    <div class="d-flex gap-2 justify-content-end flex-wrap">
+                                        <form asp-action="ApproveRecruiter" method="post">
+                                            <input type="hidden" name="id" value="@r.UserId" />
+                                            <button type="submit" class="btn btn-seal btn-sm"><i class="bi bi-check-lg"></i> Approve</button>
+                                        </form>
+                                        <form asp-action="RejectRecruiter" method="post" class="d-flex gap-1" data-confirm="Reject @r.FullName's recruiter request?">
+                                            <input type="hidden" name="id" value="@r.UserId" />
+                                            <input name="reason" class="form-control form-control-sm" style="width:160px" placeholder="Reason (optional)" maxlength="300" />
+                                            <button type="submit" class="btn btn-danger-soft btn-sm">Reject</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+
+    <!-- ============ Users ============ -->
+    <div class="tab-pane fade" id="tab-users" role="tabpanel">
+        <div class="panel-head gap-2 flex-wrap">
+            <h2>All users (@Model.Users.Count)</h2>
+            <div class="d-flex gap-2">
+                <input id="uSearch" class="form-control form-control-sm" style="width:200px" placeholder="Search name or email…" aria-label="Search users" />
+                <select id="uRole" class="form-select form-select-sm" style="width:150px" aria-label="Filter by role">
+                    <option value="">All roles</option>
+                    @foreach (var role in Enum.GetValues<UserRole>())
+                    {
+                        <option value="@role">@role</option>
+                    }
+                </select>
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table-ledger mb-0">
+                <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Joined</th><th class="text-end"></th></tr></thead>
+                <tbody id="userRows">
+                    @foreach (var u in Model.Users)
+                    {
+                        <tr data-search="@($"{u.FullName} {u.Email}".ToLowerInvariant())" data-role="@u.Role">
+                            <td class="fw-800">@u.FullName @if (!string.IsNullOrWhiteSpace(u.CompanyName)) { <div class="text-faint small fw-normal">@u.CompanyName</div> }</td>
+                            <td>@u.Email</td>
+                            <td>@u.Role</td>
+                            <td>
+                                @if (!u.IsActive)
+                                {
+                                    <span class="badge bg-danger">Deactivated</span>
+                                }
+                                else if (u.Role == UserRole.Recruiter && u.ApprovalStatus != ApprovalStatus.Approved)
+                                {
+                                    <span class="badge bg-warning text-dark">@u.ApprovalStatus</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-success">Active</span>
+                                }
+                            </td>
+                            <td class="text-faint small">@u.CreatedAt.ToLocalTime().ToString("d MMM yyyy")</td>
+                            <td class="text-end">
+                                @if (u.UserId != currentUserId)
+                                {
+                                    <form asp-action="SetUserActive" method="post"
+                                          data-confirm="@(u.IsActive ? $"Deactivate {u.FullName}? They will be signed out and can't sign in again until reactivated." : $"Reactivate {u.FullName}?")">
+                                        <input type="hidden" name="id" value="@u.UserId" />
+                                        <input type="hidden" name="isActive" value="@(u.IsActive ? "false" : "true")" />
+                                        <button type="submit" class="btn btn-sm @(u.IsActive ? "btn-danger-soft" : "btn-outline-ink")">@(u.IsActive ? "Deactivate" : "Activate")</button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <span class="text-faint small">You</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ============ Skills ============ -->
+    <div class="tab-pane fade" id="tab-skills" role="tabpanel">
+        <div class="panel-body border-bottom">
+            <form asp-action="AddSkill" method="post" class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small" for="skillName">New skill</label>
+                    <input class="form-control form-control-sm" id="skillName" name="name" required maxlength="100" placeholder="e.g. Blazor" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small" for="skillCategory">Category</label>
+                    <input class="form-control form-control-sm" id="skillCategory" name="category" required list="categoryList" placeholder="e.g. Frameworks" />
+                    <datalist id="categoryList">
+                        @foreach (var c in categories)
+                        {
+                            <option value="@c"></option>
+                        }
+                    </datalist>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small" for="skillAliases">Aliases (comma-separated, optional)</label>
+                    <input class="form-control form-control-sm" id="skillAliases" name="aliases" placeholder="e.g. Blazor WASM, Blazor Server" />
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-seal btn-sm w-100"><i class="bi bi-plus-lg"></i> Add skill</button>
+                </div>
+            </form>
+        </div>
+        <div class="panel-head gap-2 flex-wrap">
+            <h2>@Model.Skills.Count skills</h2>
+            <input id="kSearch" class="form-control form-control-sm" style="width:220px" placeholder="Search skills or aliases…" aria-label="Search skills" />
+        </div>
+        <div class="table-responsive" style="max-height:520px;overflow:auto">
+            <table class="table-ledger mb-0">
+                <thead><tr><th>Skill</th><th>Category</th><th>Aliases</th><th>Status</th><th class="text-end"></th></tr></thead>
+                <tbody id="skillRows">
+                    @foreach (var k in Model.Skills)
+                    {
+                        <tr data-search="@($"{k.Name} {k.Category} {string.Join(" ", k.Aliases)}".ToLowerInvariant())" class="@(k.IsActive ? "" : "text-faint")">
+                            <td class="fw-800">@k.Name</td>
+                            <td>@k.Category</td>
+                            <td>
+                                <div class="chip-row">
+                                    @foreach (var a in k.Aliases)
+                                    {
+                                        <span class="skill-chip">@a</span>
+                                    }
+                                </div>
+                                <form asp-action="AddAlias" method="post" class="d-flex gap-1 mt-1">
+                                    <input type="hidden" name="skillId" value="@k.Id" />
+                                    <input name="alias" class="form-control form-control-sm" style="max-width:150px" placeholder="Add alias" required maxlength="100" aria-label="New alias for @k.Name" />
+                                    <button type="submit" class="btn btn-ghost btn-sm" aria-label="Add alias"><i class="bi bi-plus"></i></button>
+                                </form>
+                            </td>
+                            <td>@(k.IsActive ? "Active" : "Inactive")</td>
+                            <td class="text-end">
+                                <form asp-action="SetSkillActive" method="post">
+                                    <input type="hidden" name="id" value="@k.Id" />
+                                    <input type="hidden" name="isActive" value="@(k.IsActive ? "false" : "true")" />
+                                    <button type="submit" class="btn btn-sm @(k.IsActive ? "btn-ghost" : "btn-outline-ink")">@(k.IsActive ? "Deactivate" : "Activate")</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ============ Audit log ============ -->
+    <div class="tab-pane fade" id="tab-audit" role="tabpanel">
+        <div class="panel-head gap-2 flex-wrap">
+            <h2>Audit log</h2>
+            <form class="d-flex gap-2 flex-wrap" id="auditFilter">
+                <input name="action" class="form-control form-control-sm" style="width:170px" placeholder="Action, e.g. Job." aria-label="Action" />
+                <input name="from" type="date" class="form-control form-control-sm" style="width:150px" aria-label="From" />
+                <input name="to" type="date" class="form-control form-control-sm" style="width:150px" aria-label="To" />
+                <button type="submit" class="btn btn-outline-ink btn-sm">Filter</button>
+            </form>
+        </div>
+        <div class="table-responsive" style="max-height:520px;overflow:auto">
+            <table class="table-ledger mb-0">
+                <thead><tr><th>When</th><th>Action</th><th>Entity</th><th>User</th><th>Details</th></tr></thead>
+                <tbody id="auditRows">
+                    @foreach (var e in Model.RecentAudit)
+                    {
+                        <tr>
+                            <td class="text-faint small text-nowrap">@e.Timestamp.ToLocalTime().ToString("d MMM yyyy HH:mm")</td>
+                            <td class="fw-800">@e.Action</td>
+                            <td class="mono-id">@e.EntityType #@e.EntityId</td>
+                            <td class="mono-id">@(e.UserId is null ? "system" : e.UserId[..Math.Min(8, e.UserId.Length)])</td>
+                            <td class="small">@e.Details</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (!Model.RecentAudit.Any())
+            {
+                <div class="empty-state py-4" id="auditEmpty"><i class="bi bi-journal"></i> Nothing logged yet.</div>
+            }
+        </div>
+        <div class="panel-head" style="border-top:1px solid var(--border-soft);border-bottom:0">
+            <span class="text-faint small" id="auditNote">Showing the latest @Model.RecentAudit.Count entries.</span>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            // Remember the last open tab.
+            try {
+                var saved = sessionStorage.getItem("admin-tab");
+                if (saved) { var btn = document.querySelector('[data-bs-target="' + saved + '"]'); if (btn) bootstrap.Tab.getOrCreateInstance(btn).show(); }
+                document.querySelectorAll('[data-bs-toggle="tab"]').forEach(function (b) {
+                    b.addEventListener("shown.bs.tab", function () { sessionStorage.setItem("admin-tab", b.dataset.bsTarget); });
+                });
+            } catch (e) { }
+
+            function filterRows(rowsSel, test) {
+                document.querySelectorAll(rowsSel + " tr").forEach(function (r) { r.classList.toggle("d-none", !test(r)); });
+            }
+
+            var uSearch = document.getElementById("uSearch"), uRole = document.getElementById("uRole");
+            function users() {
+                var q = uSearch.value.trim().toLowerCase(), role = uRole.value;
+                filterRows("#userRows", function (r) { return (!q || r.dataset.search.indexOf(q) !== -1) && (!role || r.dataset.role === role); });
+            }
+            uSearch.addEventListener("input", users); uRole.addEventListener("change", users);
+
+            var kSearch = document.getElementById("kSearch");
+            kSearch.addEventListener("input", function () {
+                var q = kSearch.value.trim().toLowerCase();
+                filterRows("#skillRows", function (r) { return !q || r.dataset.search.indexOf(q) !== -1; });
+            });
+
+            // Audit log filter: loads from /Admin/AuditLog (JSON).
+            var form = document.getElementById("auditFilter");
+            function esc(s) { var d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML; }
+            form.addEventListener("submit", function (e) {
+                e.preventDefault();
+                var params = new URLSearchParams(new FormData(form));
+                Array.from(params.keys()).forEach(function (k) { if (!params.get(k)) params.delete(k); });
+                fetch("@Url.Action("AuditLog")?" + params.toString(), { headers: { "Accept": "application/json" } })
+                    .then(function (r) { return r.json(); })
+                    .then(function (items) {
+                        var shown = items.slice(0, 200);
+                        document.getElementById("auditRows").innerHTML = shown.map(function (x) {
+                            var when = new Date(x.timestamp).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+                            var user = x.userId ? x.userId.substring(0, 8) : "system";
+                            return "<tr><td class='text-faint small text-nowrap'>" + esc(when) + "</td><td class='fw-800'>" + esc(x.action) +
+                                "</td><td class='mono-id'>" + esc(x.entityType) + " #" + esc(x.entityId) + "</td><td class='mono-id'>" + esc(user) +
+                                "</td><td class='small'>" + esc(x.details) + "</td></tr>";
+                        }).join("");
+                        document.getElementById("auditNote").textContent = "Showing " + shown.length + " of " + items.length + " matching entries.";
+                        var empty = document.getElementById("auditEmpty"); if (empty) empty.remove();
+                    })
+                    .catch(function () { window.SmartATS && SmartATS.toast("Couldn't load the audit log.", "danger"); });
+            });
+        })();
+    </script>
+}

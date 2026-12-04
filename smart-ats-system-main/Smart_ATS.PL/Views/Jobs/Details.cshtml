@@ -1,0 +1,187 @@
+@model JobDetailsViewModel
+@{
+    var job = Model.Job;
+    ViewData["Title"] = job.Title;
+    var isCandidate = User.IsInRole("Candidate");
+    var signedIn = User.Identity?.IsAuthenticated == true;
+    var defaultCv = Model.MyCvs.FirstOrDefault(c => c.IsDefault) ?? Model.MyCvs.FirstOrDefault();
+    var weights = new List<(string Label, int Weight)>
+    {
+        ("Required skills", job.WeightRequired),
+        ("Preferred skills", job.WeightPreferred),
+        ("Experience", job.WeightExperience),
+        ("Education", job.WeightEducation)
+    };
+    var currentUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+}
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="panel">
+            <div class="panel-body p-4">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                    <h1 class="h3 mb-0">@job.Title</h1>
+                    @if (job.Status != JobStatus.Open)
+                    {
+                        <span class="badge bg-secondary">@job.Status</span>
+                    }
+                </div>
+                <div class="job-meta mb-4">
+                    <span><i class="bi bi-geo-alt"></i>@job.Location</span>
+                    <span><i class="bi bi-clock"></i>@job.EmploymentType.ToDisplay()</span>
+                    @if (job.ClosingDate != default)
+                    {
+                        <span><i class="bi bi-calendar-event"></i>Closes @job.ClosingDate.ToString("d MMM yyyy")</span>
+                    }
+                    <span><i class="bi bi-calendar"></i>Posted @job.CreatedAt.ToLocalTime().ToString("d MMM yyyy")</span>
+                </div>
+
+                <div class="section-title"><span class="bar"></span><h2>About the role</h2></div>
+                <div class="text-soft mb-4" style="white-space:pre-line">@job.Description</div>
+
+                <div class="section-title"><span class="bar"></span><h2>What we're looking for</h2></div>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <div class="fw-800 mb-2">Required skills</div>
+                        <div class="chip-row">
+                            @foreach (var s in job.RequiredSkills)
+                            {
+                                <span class="skill-chip">@s</span>
+                            }
+                            @if (job.RequiredSkills.Count == 0)
+                            {
+                                <span class="text-faint small">None</span>
+                            }
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="fw-800 mb-2">Nice to have</div>
+                        <div class="chip-row">
+                            @foreach (var s in job.PreferredSkills)
+                            {
+                                <span class="skill-chip">@s</span>
+                            }
+                            @if (job.PreferredSkills.Count == 0)
+                            {
+                                <span class="text-faint small">None</span>
+                            }
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="fw-800 mb-1">Experience</div>
+                        <div class="text-soft">@(job.MinYearsExperience > 0 ? $"{job.MinYearsExperience}+ years" : "No minimum")</div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="fw-800 mb-1">Education</div>
+                        <div class="text-soft">@(job.MinEducationLevel == EducationLevel.None ? "No minimum" : job.MinEducationLevel.ToDisplay() + " or higher")</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="panel floating">
+            <div class="panel-head"><h2>How you're scored</h2></div>
+            <div class="panel-body">
+                @foreach (var (label, weight) in weights)
+                {
+                    <div class="crit-row">
+                        <div class="crit-label">@label</div>
+                        <div class="crit-bar"><span style="width:@weight%"></span></div>
+                        <div class="crit-val">@weight%</div>
+                    </div>
+                }
+                <p class="text-faint small mb-0">Only skills found in your CV text count. The score is advisory; a person reviews every application.</p>
+            </div>
+        </div>
+
+        <div class="panel mt-4">
+            <div class="panel-body">
+                @if (!signedIn)
+                {
+                    <div class="fw-800 mb-2">Interested?</div>
+                    <p class="text-soft small">Sign in as a candidate to see your match score and apply.</p>
+                    <a class="btn btn-seal w-100" asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Context.Request.Path">Sign in to apply</a>
+                }
+                else if (!isCandidate)
+                {
+                    <p class="text-soft small mb-0">You're viewing this job as a @(User.IsInRole("Admin") ? "administrator" : "recruiter").</p>
+                    @if (User.IsInRole("Recruiter") && job.RecruiterId == currentUserId)
+                    {
+                        <a class="btn btn-outline-ink w-100 mt-3" asp-controller="Recruiter" asp-action="Index" asp-route-jobId="@job.Id">Open in my dashboard</a>
+                    }
+                }
+                else if (Model.AlreadyApplied)
+                {
+                    <div class="fw-800 mb-2"><i class="bi bi-check-circle text-success"></i> You've applied</div>
+                    <a class="btn btn-outline-ink w-100" asp-controller="Applications" asp-action="Details" asp-route-id="@Model.MyApplicationId">View my application</a>
+                }
+                else if (!job.IsAcceptingApplications)
+                {
+                    <p class="text-soft mb-0">This job is no longer accepting applications.</p>
+                }
+                else if (Model.MyCvs.Count == 0)
+                {
+                    <div class="fw-800 mb-2">Upload a CV first</div>
+                    <p class="text-soft small">You need a CV on file to see your match and apply.</p>
+                    <a class="btn btn-seal w-100" asp-controller="Candidate" asp-action="Index">Upload a CV</a>
+                }
+                else
+                {
+                    <form asp-controller="Jobs" asp-action="Apply" method="post" data-confirm="Send your application for “@job.Title”? You can only apply once.">
+                        <input type="hidden" name="JobId" value="@job.Id" />
+
+                        <label class="form-label" for="CvId">Apply with</label>
+                        <select class="form-select mb-2" id="CvId" name="CvId">
+                            @foreach (var cv in Model.MyCvs)
+                            {
+                                <option value="@cv.Id" selected="@(cv.Id == defaultCv?.Id)">@cv.OriginalFileName@(cv.IsDefault ? " (default)" : "")</option>
+                            }
+                        </select>
+
+                        <a class="btn btn-ghost btn-sm w-100 mb-3" id="previewLink"
+                           asp-action="MatchPreview" asp-route-id="@job.Id" asp-route-cvId="@defaultCv?.Id">
+                            <i class="bi bi-speedometer2"></i> Check my match first
+                        </a>
+
+                        <details class="mb-3">
+                            <summary class="small fw-800">Did we read your CV wrong?</summary>
+                            <div class="text-faint small my-2">
+                                We read <strong>@defaultCv?.ParsedYears.ToString("0.#") years</strong> of experience and
+                                <strong>@defaultCv?.ParsedEducationLevel.ToDisplay()</strong> from your default CV.
+                                Corrections are shown to the recruiter as edited.
+                            </div>
+                            <label class="form-label small" for="CorrectedYears">Years of experience</label>
+                            <input class="form-control form-control-sm mb-2" type="number" step="0.5" min="0" max="60" id="CorrectedYears" name="CorrectedYears" placeholder="Leave empty to keep" />
+                            <label class="form-label small" for="CorrectedEducation">Education</label>
+                            <select class="form-select form-select-sm" id="CorrectedEducation" name="CorrectedEducation">
+                                <option value="">Keep what was detected</option>
+                                @foreach (var e in Enum.GetValues<EducationLevel>())
+                                {
+                                    <option value="@e">@e.ToDisplay()</option>
+                                }
+                            </select>
+                        </details>
+
+                        <button type="submit" class="btn btn-seal w-100"><i class="bi bi-send"></i> Apply now</button>
+                    </form>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var cv = document.getElementById("CvId"), link = document.getElementById("previewLink");
+            if (!cv || !link) return;
+            cv.addEventListener("change", function () {
+                var url = new URL(link.href, location.origin);
+                url.searchParams.set("cvId", cv.value);
+                link.href = url.pathname + url.search;
+            });
+        })();
+    </script>
+}

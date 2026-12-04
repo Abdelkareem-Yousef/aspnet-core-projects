@@ -1,0 +1,234 @@
+@model RecruiterDashboardViewModel
+@{
+    ViewData["Title"] = "Recruiter dashboard";
+    var job = Model.SelectedJob;
+    var apps = Model.Applications;
+    var scored = apps.Where(a => a.MatchLevel != "Undetermined").ToList();
+    var avg = scored.Count == 0 ? 0 : (int)Math.Round(scored.Average(a => a.MatchScore));
+    var outdated = apps.Count(a => a.IsScoreOutdated);
+    var statusText = job is null ? "" : job.Status switch
+    {
+        JobStatus.Open => $"Open, closes {job.ClosingDate:d MMM yyyy}",
+        JobStatus.Draft => "Draft (not visible to candidates)",
+        JobStatus.Closed => "Closed",
+        _ => "Archived"
+    };
+
+    string JobIcon(string title)
+    {
+        var t = title.ToLowerInvariant();
+        if (t.Contains("design")) return "bi-palette";
+        if (t.Contains("data")) return "bi-bar-chart";
+        return "bi-code-slash";
+    }
+}
+
+@section Sidebar {
+    <div class="sidebar-label">Open jobs</div>
+    @{ var open = Model.Jobs.Where(j => j.Status == JobStatus.Open).ToList(); }
+    @foreach (var j in open)
+    {
+        <a class="tab-folder @(j.Id == Model.SelectedJobId ? "active" : "")" asp-action="Index" asp-route-jobId="@j.Id">
+            <i class="bi @JobIcon(j.Title)"></i> @j.Title <span class="badge bg-secondary float-end">@j.ApplicationsCount</span>
+        </a>
+    }
+    @if (open.Count == 0)
+    {
+        <div class="text-faint small px-2">No open jobs</div>
+    }
+
+    <div class="sidebar-label">Drafts</div>
+    @{ var drafts = Model.Jobs.Where(j => j.Status == JobStatus.Draft).ToList(); }
+    @foreach (var j in drafts)
+    {
+        <a class="tab-folder @(j.Id == Model.SelectedJobId ? "active" : "")" asp-action="Index" asp-route-jobId="@j.Id">
+            <i class="bi bi-pencil-square"></i> @j.Title
+        </a>
+    }
+    @if (drafts.Count == 0)
+    {
+        <div class="text-faint small px-2">None</div>
+    }
+
+    <div class="sidebar-label">Closed &amp; archived</div>
+    @{ var closed = Model.Jobs.Where(j => j.Status == JobStatus.Closed || j.Status == JobStatus.Archived).ToList(); }
+    @foreach (var j in closed)
+    {
+        <a class="tab-folder text-faint @(j.Id == Model.SelectedJobId ? "active" : "")" asp-action="Index" asp-route-jobId="@j.Id">
+            <i class="bi bi-archive"></i> @j.Title <span class="badge bg-secondary float-end">@j.ApplicationsCount</span>
+        </a>
+    }
+    @if (closed.Count == 0)
+    {
+        <div class="text-faint small px-2">None</div>
+    }
+
+    <hr>
+    <a class="btn btn-seal w-100" asp-action="CreateJob"><i class="bi bi-plus-lg"></i> New job</a>
+}
+
+@if (job is null)
+{
+    <div class="empty-state panel py-5">
+        <i class="bi bi-briefcase"></i>
+        <h1 class="h5 mt-3">No jobs yet</h1>
+        <p class="text-soft">Post your first job to start receiving applications.</p>
+        <a class="btn btn-seal" asp-action="CreateJob"><i class="bi bi-plus-lg"></i> New job</a>
+    </div>
+}
+else
+{
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
+        <div>
+            <h1 class="h4 mb-1">@job.Title</h1>
+            <div class="text-faint small">
+                @job.EmploymentType.ToDisplay() · @job.Location · @statusText · Weights v@(job.WeightsVersion)
+            </div>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <a class="btn btn-ghost btn-sm" asp-controller="Jobs" asp-action="Details" asp-route-id="@job.Id"><i class="bi bi-eye"></i> View</a>
+            @if (job.Status != JobStatus.Archived)
+            {
+                <a class="btn btn-outline-ink btn-sm" asp-action="EditJob" asp-route-id="@job.Id"><i class="bi bi-pencil"></i> Edit job</a>
+            }
+            @if (job.Status == JobStatus.Draft || job.Status == JobStatus.Closed)
+            {
+                <form asp-action="PublishJob" method="post">
+                    <input type="hidden" name="id" value="@job.Id" />
+                    <button type="submit" class="btn btn-seal btn-sm"><i class="bi bi-megaphone"></i> @(job.Status == JobStatus.Draft ? "Publish" : "Reopen")</button>
+                </form>
+            }
+            @if (job.Status == JobStatus.Open)
+            {
+                <form asp-action="CloseJob" method="post" data-confirm="Close “@job.Title”? It will stop accepting applications.">
+                    <input type="hidden" name="id" value="@job.Id" />
+                    <button type="submit" class="btn btn-danger-soft btn-sm"><i class="bi bi-x-circle"></i> Close job</button>
+                </form>
+            }
+            @if (job.Status == JobStatus.Closed || job.Status == JobStatus.Draft)
+            {
+                <form asp-action="ArchiveJob" method="post" data-confirm="Archive “@job.Title”? Archived jobs can't be edited or reopened.">
+                    <input type="hidden" name="id" value="@job.Id" />
+                    <button type="submit" class="btn btn-ghost btn-sm"><i class="bi bi-archive"></i> Archive</button>
+                </form>
+            }
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-3">
+            <div class="stat-card"><div class="stat-icon"><i class="bi bi-people"></i></div><div><div class="stat-num">@apps.Count</div><div class="stat-lbl">Total applicants</div></div></div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="stat-card"><div class="stat-icon" style="background:var(--amber-light);color:var(--amber);"><i class="bi bi-hourglass-split"></i></div><div><div class="stat-num">@apps.Count(a => a.Status == ApplicationStage.Submitted || a.Status == ApplicationStage.UnderReview)</div><div class="stat-lbl">Waiting for review</div></div></div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="stat-card"><div class="stat-icon" style="background:var(--info-light);color:var(--info);"><i class="bi bi-calendar-check"></i></div><div><div class="stat-num">@apps.Count(a => a.Status == ApplicationStage.InterviewInvited)</div><div class="stat-lbl">Interviews scheduled</div></div></div>
+        </div>
+        <div class="col-6 col-lg-3">
+            <div class="stat-card"><div class="stat-icon"><i class="bi bi-graph-up"></i></div><div><div class="stat-num">@avg</div><div class="stat-lbl">Average match score</div></div></div>
+        </div>
+    </div>
+
+    @if (outdated > 0)
+    {
+        <div class="alert alert-warning d-flex gap-2 align-items-start">
+            <i class="bi bi-exclamation-triangle mt-1"></i>
+            <div>@outdated score(s) were calculated before you changed this job's weights or skills. Open an application and choose <strong>Recalculate score</strong> to update it.</div>
+        </div>
+    }
+
+    <div class="panel">
+        <div class="panel-head flex-wrap gap-2">
+            <h2>Candidate ranking</h2>
+            <div class="d-flex gap-2 flex-wrap">
+                <input id="rSearch" class="form-control form-control-sm" style="width:180px" placeholder="Search by name…" aria-label="Search by candidate name">
+                <select id="rStage" class="form-select form-select-sm" style="width:170px" aria-label="Filter by stage">
+                    <option value="">All stages</option>
+                    @foreach (var s in Enum.GetValues<ApplicationStage>())
+                    {
+                        <option value="@s">@s.ToDisplay()</option>
+                    }
+                </select>
+                <select id="rMinScore" class="form-select form-select-sm" style="width:150px" aria-label="Minimum score">
+                    <option value="0">All scores</option>
+                    <option value="80">80 and above</option>
+                    <option value="60">60 and above</option>
+                </select>
+            </div>
+        </div>
+        <div class="panel-body p-0">
+            @if (apps.Count == 0)
+            {
+                <div class="empty-state py-4"><i class="bi bi-inbox"></i> No applications for this job yet.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table-ledger mb-0">
+                        <thead>
+                            <tr><th>#</th><th>Candidate</th><th>Score</th><th>Stage</th><th>Applied</th><th></th></tr>
+                        </thead>
+                        <tbody id="rankingRows">
+                            @{ var rank = 0; }
+                            @foreach (var a in apps)
+                            {
+                                rank++;
+                                var undetermined = a.MatchLevel == "Undetermined";
+                                var color = undetermined ? "var(--ink-faint)" : a.MatchScore >= 80 ? "var(--seal)" : a.MatchScore >= 60 ? "var(--amber)" : "var(--brick)";
+                                <tr data-name="@a.CandidateName.ToLowerInvariant()" data-stage="@a.Status" data-score="@(undetermined ? -1 : a.MatchScore)">
+                                    <td class="text-faint">@rank</td>
+                                    <td>
+                                        <div class="fw-800">@a.CandidateName</div>
+                                        <div class="mono-id">@a.CandidateEmail</div>
+                                    </td>
+                                    <td>
+                                        <span class="fw-800" style="color:@color">@(undetermined ? "—" : a.MatchScore.ToString())</span>
+                                        @if (a.IsScoreOutdated)
+                                        {
+                                            <i class="bi bi-clock-history text-warning ms-1" title="Calculated with older job weights"></i>
+                                        }
+                                        <div class="text-faint small">@a.MatchLevel</div>
+                                    </td>
+                                    <td><partial name="_StageBadge" model="a.Status" /></td>
+                                    <td class="text-faint small">@a.SubmittedAt.ToLocalTime().ToString("d MMM")</td>
+                                    <td><a class="btn btn-sm btn-outline-ink" asp-controller="Applications" asp-action="Details" asp-route-id="@a.Id">Review</a></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div id="rEmpty" class="empty-state py-4 d-none"><i class="bi bi-funnel"></i> No candidates match these filters</div>
+            }
+        </div>
+        @if (apps.Count > 0)
+        {
+            <div class="panel-head" style="border-top:1px solid var(--border-soft);border-bottom:0;">
+                <span class="text-faint small">Showing <strong id="rCount">@apps.Count</strong> of @apps.Count · Scores are advisory and never filter anyone out automatically.</span>
+            </div>
+        }
+    </div>
+}
+
+@section Scripts {
+    <script>
+        (function () {
+            var rows = Array.from(document.querySelectorAll("#rankingRows tr"));
+            if (!rows.length) return;
+            var search = document.getElementById("rSearch"), stage = document.getElementById("rStage"), min = document.getElementById("rMinScore");
+            function apply() {
+                var q = search.value.trim().toLowerCase(), st = stage.value, m = parseInt(min.value, 10) || 0, shown = 0;
+                rows.forEach(function (r) {
+                    var ok = (!q || r.dataset.name.indexOf(q) !== -1) &&
+                             (!st || r.dataset.stage === st) &&
+                             (m === 0 || parseInt(r.dataset.score, 10) >= m);
+                    r.classList.toggle("d-none", !ok);
+                    if (ok) shown++;
+                });
+                document.getElementById("rCount").textContent = shown;
+                document.getElementById("rEmpty").classList.toggle("d-none", shown > 0);
+            }
+            [search, stage, min].forEach(function (el) { el.addEventListener("input", apply); el.addEventListener("change", apply); });
+        })();
+    </script>
+}
